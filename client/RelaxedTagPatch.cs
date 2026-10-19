@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using EFT;
 using EFT.Quests;
 using HarmonyLib;
@@ -14,6 +15,9 @@ namespace QuestTweaksLive
     ///    quest objectives are tagged even if the locale loaded at login lacks the server-side tag.
     /// 2. Condition.FormattedDescription overrides — repeatable (daily/weekly) objectives use
     ///    DynamicLocale, i.e. the game builds their text itself without looking up the objective id.
+    /// The tag uses TextMeshPro rich text. Mods that draw objectives with the legacy uGUI Text
+    /// (e.g. DrakiaXYZ QuestTracker) read "&lt;size=90%&gt;" as 90 pixels, so LegacyTextPrefix rewrites
+    /// the tag for them.
     /// </summary>
     internal static class RelaxedTagPatch
     {
@@ -51,6 +55,10 @@ namespace QuestTweaksLive
                 }
                 harmony.Patch(getter, postfix: descriptionPostfix);
             }
+
+            harmony.Patch(
+                AccessTools.PropertySetter(typeof(UnityEngine.UI.Text), nameof(UnityEngine.UI.Text.text)),
+                prefix: new HarmonyMethod(typeof(RelaxedTagPatch), nameof(LegacyTextPrefix)));
         }
 
         private static IEnumerable<Type> ConditionTypes()
@@ -83,6 +91,34 @@ namespace QuestTweaksLive
                 return;
             }
             __result = Decorate(__instance.id.ToString(), __result);
+        }
+
+        private static readonly Regex PercentSize = new Regex(@"<size=(\d+)%>", RegexOptions.Compiled);
+        private static readonly Regex AlignTag = new Regex(@"</?align(=[^>]*)?>", RegexOptions.Compiled);
+        private static readonly Regex AnyTag = new Regex(@"</?(size|color|align)(=[^>]*)?>", RegexOptions.Compiled);
+
+        // Legacy uGUI Text only knows <size=pixels> and has no <align>: turn "<size=90%>" into pixels
+        // of this component's font size and drop <align>, otherwise the tag is drawn huge / as raw text.
+        private static void LegacyTextPrefix(UnityEngine.UI.Text __instance, ref string value)
+        {
+            if (value == null || value.IndexOf(Marker, StringComparison.Ordinal) < 0 || __instance == null)
+            {
+                return;
+            }
+
+            if (!__instance.supportRichText)
+            {
+                value = AnyTag.Replace(value, "");
+                return;
+            }
+
+            var fontSize = __instance.fontSize;
+            value = AlignTag.Replace(value, "");
+            value = PercentSize.Replace(value, m =>
+            {
+                var pixels = Math.Max(1, (int)Math.Round(fontSize * int.Parse(m.Groups[1].Value) / 100.0));
+                return "<size=" + pixels + ">";
+            });
         }
 
         private static bool IsKorean()

@@ -1,3 +1,8 @@
+<p align="center">
+  <a href="README.md"><img alt="한국어 (현재 문서)" src="https://img.shields.io/badge/%ED%95%9C%EA%B5%AD%EC%96%B4-%ED%98%84%EC%9E%AC%20%EB%AC%B8%EC%84%9C-1f6feb?style=for-the-badge"></a>
+  <a href="README.en.md"><img alt="English" src="https://img.shields.io/badge/English-Read%20in%20English-6e7681?style=for-the-badge"></a>
+</p>
+
 ### ⚠️ IMPORTANT NOTICE / DISCLAIMER
 
 - **Original Author:** sgtlaggy
@@ -15,9 +20,7 @@
 
 ## 변경 이력
 
-- 2026-10-20 03:35 — v4 릴리즈 준비 — 서버 모드 버전 4.11.0 → 4.11.1(서버 동작 변화 없음, zip 이름 구분용, F12 플러그인 1.6.1과 같이 배포). 릴리즈 노트 3종 changelog/RELEASE_NOTES_v4*.  빌드 오류 0·경고 0, zip sgtlaggyQuestTweaks-4.11.1.zip.
-
-전체 변경 이력 12개는 [`changelog/`](changelog/) 폴더에 10개씩 나눠 있습니다 (번호가 클수록 최신, 지금 마지막 파일: [`CHANGELOG-002.md`](changelog/CHANGELOG-002.md)).
+전체 변경 이력 12개는 [`changelog/`](changelog/) 폴더에 10개씩 나눠 있습니다 (번호가 클수록 최신, 최신 파일: [`CHANGELOG-002.md`](changelog/CHANGELOG-002.md)). 릴리즈별 요약은 [Releases](../../releases).
 
 ---
 

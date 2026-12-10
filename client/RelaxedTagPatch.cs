@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
 using System.Text.RegularExpressions;
+using BepInEx.Logging;
 using EFT;
 using EFT.Quests;
 using HarmonyLib;
@@ -12,7 +11,7 @@ namespace QuestTweaksLive
     /// <summary>
     /// Appends "[퀘스트 완화됨: ...]" to relaxed objectives at display time, in two places:
     /// 1. LocalizationManager.TryGetLocalization — every "id".Localized() lookup ends here, so normal
-    ///    quest objectives are tagged even if the locale loaded at login lacks the server-side tag.
+    ///    quest objectives are tagged even if the texts sent with the quest list lack the server-side tag.
     /// 2. Condition.FormattedDescription overrides — repeatable (daily/weekly) objectives use
     ///    DynamicLocale, i.e. the game builds their text itself without looking up the objective id.
     /// The tag uses TextMeshPro rich text. Mods that draw objectives with the legacy uGUI Text
@@ -39,40 +38,36 @@ namespace QuestTweaksLive
         // horizontal position of the tag line (only when NewLine is on); null = left, the default
         public static volatile string Align;
 
-        public static void Apply(Harmony harmony)
+        public static void Apply(Harmony harmony, ManualLogSource log)
         {
-            harmony.Patch(
-                AccessTools.Method(typeof(LocalizationManager), nameof(LocalizationManager.TryGetLocalization)),
-                postfix: new HarmonyMethod(typeof(RelaxedTagPatch), nameof(LocalizationPostfix)));
+            var self = typeof(RelaxedTagPatch);
+            Patch(harmony, log, "quest texts", AccessTools.Method(typeof(LocalizationManager), nameof(LocalizationManager.TryGetLocalization)),
+                postfix: new HarmonyMethod(self, nameof(LocalizationPostfix)));
 
-            var descriptionPostfix = new HarmonyMethod(typeof(RelaxedTagPatch), nameof(DescriptionPostfix));
-            foreach (var type in ConditionTypes())
+            // the objective types daily/weekly quests are made of; each builds its own text
+            foreach (var type in new[] { typeof(ConditionCounterCreator), typeof(ConditionHandoverItem), typeof(ConditionFindItem) })
             {
-                var getter = AccessTools.DeclaredPropertyGetter(type, nameof(Condition.FormattedDescription));
-                if (getter == null || getter.IsAbstract || getter.GetMethodBody() == null)
-                {
-                    continue;
-                }
-                harmony.Patch(getter, postfix: descriptionPostfix);
+                Patch(harmony, log, type.Name, AccessTools.DeclaredPropertyGetter(type, nameof(Condition.FormattedDescription)),
+                    postfix: new HarmonyMethod(self, nameof(DescriptionPostfix)));
             }
 
-            harmony.Patch(
-                AccessTools.PropertySetter(typeof(UnityEngine.UI.Text), nameof(UnityEngine.UI.Text.text)),
-                prefix: new HarmonyMethod(typeof(RelaxedTagPatch), nameof(LegacyTextPrefix)));
+            Patch(harmony, log, "legacy text", AccessTools.PropertySetter(typeof(UnityEngine.UI.Text), nameof(UnityEngine.UI.Text.text)),
+                prefix: new HarmonyMethod(self, nameof(LegacyTextPrefix)));
         }
 
-        private static IEnumerable<Type> ConditionTypes()
+        // one missing target must not take the other tags down
+        private static void Patch(Harmony harmony, ManualLogSource log, string what, System.Reflection.MethodBase target,
+            HarmonyMethod prefix = null, HarmonyMethod postfix = null)
         {
-            Type[] types;
             try
             {
-                types = typeof(Condition).Assembly.GetTypes();
+                if (target == null) throw new MissingMethodException(what);
+                harmony.Patch(target, prefix, postfix);
             }
-            catch (ReflectionTypeLoadException ex)
+            catch (Exception ex)
             {
-                types = ex.Types.Where(t => t != null).ToArray();
+                log.LogError($"relaxed-tag patch failed ({what}): {ex.Message}");
             }
-            return types.Where(t => typeof(Condition).IsAssignableFrom(t) && !t.ContainsGenericParameters);
         }
 
         private static void LocalizationPostfix(string id, string locale, ref string localizedValue, bool __result)

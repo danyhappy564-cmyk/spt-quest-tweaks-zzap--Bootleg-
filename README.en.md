@@ -30,7 +30,7 @@ The full changelog (12 entries) is in the [`changelog/`](changelog/) folder, 10 
 
 ## Installation
 
-Extract the zip directly into the SPT folder (`E:\SPT 4.1`).
+Extract the zip directly into the SPT folder (`E:\SPT 5.0`).
 
 | File | Location | Purpose |
 |---|---|---|
@@ -86,12 +86,12 @@ In-game, press **F12** (BepInEx Configuration Manager) → `Quest Tweaks Live (F
   → The `이미 받은 퀘스트에도 적용` (Apply to already accepted quests) option can address this (see the changelog above). Regular quest requirements/counts already apply to existing progress.
 - Daily/weekly quests do not receive kill count, handover count, time, map, zone, gear, or health condition relaxation (this limitation also existed in the original mod).
 
-- **No server restart is needed, but when changes appear in the game is unverified.**
-  - Text (relaxation tags): the plugin immediately overwrites Korean text already loaded by the game.
-    The code should apply it immediately, but **this is unverified in-game**. You may need to close
-    and reopen an already open quest window. If it does not change, restart only the game (leave the server running).
-  - Quest requirements (actual checks): changes apply immediately on the server, but the game uses
-    quest information it has already downloaded, so expect them **from the next raid; restarting the game is the reliable option**.
+- **No server restart is needed, but the text and the actual numbers update at different times** (checked in-game).
+  - Relaxed tag text: changes right away. Close and reopen a quest window that is already open.
+  - Quest counts and conditions: applied on the server right away, but the game keeps the quest data it downloaded at startup,
+    so they change **after restarting the game**. Until then the tag may read `5→1` while the counter still shows the old value (`0/3`).
+- **Story quests** only get their conditions and counts relaxed. Hidden objectives are not revealed and transit / final survive
+  objectives are not removed, because hidden objectives drive the order of the story.
 - Relaxation tags are **only for the Korean (`kr`) client**. English and other languages retain their original text.
 - Daily/weekly repeatable quest tags cover only target/weapon/body part/distance/FIR (these are the only settings the server applies to repeatables).
 - Loads last among all mods. When used with `AddMissingQuestRequirements`, that mod adds
@@ -153,10 +153,6 @@ In-game, press **F12** (BepInEx Configuration Manager) → `Quest Tweaks Live (F
 - **Require only a level for Lightkeeper** (`lightkeeperOnlyRequireLevel`) — replaces the starting
   requirements of `Network Provider - Part 1` with this level alone. `0` disables it.
 - **Add SAKO TRG M10 to The Tarkov Shooter 1–6** (`tarkovShooterM10`) — BSG added it only to 7 and 8.
-- **Backport Collector prerequisites** (`collectorPrerequisiteBackport`, based on EFT 1.1.0.0) — completely
-  replaces prerequisites: the 7 standard traders at LL4, Fence reputation 3+, PMC level 40, A Shooter Born in Heaven,
-  The Tarkov Shooter - Part 4, Sew It Good - Part 4, and Chemical - Part 4 or Big Customer
-  or Out of Curiosity. Incompatible with mods such as Start Collector Early.
 
 ## Build it yourself
 
@@ -164,6 +160,6 @@ In-game, press **F12** (BepInEx Configuration Manager) → `Quest Tweaks Live (F
 dotnet build -c Release
 ```
 
-If game files are found in `E:\SPT 4.1` (use `-p:SptRoot="게임 폴더"` for another location), the F12 plugin is also built
+If game files are found in `E:\SPT 5.0` (use `-p:SptRoot="게임 폴더"` for another location), the F12 plugin is also built
 and included as `BepInEx\plugins\QuestTweaksLive.dll` in `dist\sgtlaggyQuestTweaks-<버전>.zip`.
 If they are not found, only the server mod is built, with a `F12 plugin (QuestTweaksLive.dll) not built` warning.

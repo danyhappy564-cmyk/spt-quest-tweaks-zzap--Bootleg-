@@ -293,8 +293,6 @@ public record SpecialCasesConfig
     [JsonPropertyName("tarkovShooterM10")]
     public bool TarkovShooterM10 { get; set; } = false;
 
-    [JsonPropertyName("collectorPrerequisiteBackport")]
-    public bool CollectorPrerequisiteBackport { get; set; } = false;
 }
 
 [Injectable(TypePriority = OnLoadOrder.Preload + 1)]

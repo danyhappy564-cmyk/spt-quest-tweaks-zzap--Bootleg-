@@ -2,13 +2,14 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
     <OutputType>library</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
   <PropertyGroup>
-    <Version>4.11.1</Version>
+    <Version>5.0.0</Version>
     <Company>sgtlaggy</Company>
     <Copyright>Copyright © sgtlaggy 2026</Copyright>
   </PropertyGroup>
@@ -34,18 +35,11 @@
         SourceFiles="README.md"
         DestinationFiles="$(ModDir)\README_KR.md"/>
   </Target>
-  <!-- F12 live-settings client plugin: built automatically when the game files are found -->
-  <PropertyGroup>
-    <SptRoot Condition="'$(SptRoot)' == ''">E:\SPT 4.1</SptRoot>
-  </PropertyGroup>
-  <Target Name="BuildClientPlugin" BeforeTargets="BuildDist" Condition="Exists('$(SptRoot)\BepInEx\core\BepInEx.dll')">
+  <!-- F12 live-settings client plugin -->
+  <Target Name="BuildClientPlugin" BeforeTargets="BuildDist">
     <MSBuild Projects="client\QuestTweaksLive.csproj" Targets="Restore"
-             Properties="Configuration=$(Configuration);SptRoot=$(SptRoot);_RestoreRun=$([System.Guid]::NewGuid())" />
-    <MSBuild Projects="client\QuestTweaksLive.csproj" Targets="Build"
-             Properties="Configuration=$(Configuration);SptRoot=$(SptRoot)" />
-  </Target>
-  <Target Name="WarnNoClientPlugin" BeforeTargets="BuildDist" Condition="!Exists('$(SptRoot)\BepInEx\core\BepInEx.dll')">
-    <Warning Text="F12 plugin (QuestTweaksLive.dll) not built: game files not found at '$(SptRoot)'. Build with -p:SptRoot=&quot;your SPT folder&quot;." />
+             Properties="Configuration=$(Configuration);_RestoreRun=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="client\QuestTweaksLive.csproj" Targets="Build" Properties="Configuration=$(Configuration)" />
   </Target>
   <Target Name="CopyClientPlugin" AfterTargets="BuildDist" Condition="Exists('client\bin\$(Configuration)\QuestTweaksLive.dll')">
     <Copy
@@ -65,15 +59,15 @@
 
   <ItemGroup>
     <!-- client/ is the separate BepInEx plugin project (F12 live settings) -->
-    <Compile Remove="client/**" />
-    <None Remove="client/**" />
-    <Content Remove="client/**" />
+    <Compile Remove="client/**;Spt50/**" />
+    <None Remove="client/**;Spt50/**" />
+    <Content Remove="client/**;Spt50/**" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="SPTushonka.Server.Core" Version="4.1.6" />
-    <PackageReference Include="SPTushonka.Server.Web" Version="4.1.6" />
-    <PackageReference Include="SPTushonka.DI" Version="4.1.6" />
+    <PackageReference Include="SPTushonka.Server.Core" Version="5.0.0-pre.*" ExcludeAssets="runtime" />
+    <PackageReference Include="SPTushonka.Server.Web" Version="5.0.0-pre.*" ExcludeAssets="runtime" />
+    <PackageReference Include="SPTushonka.DI" Version="5.0.0-pre.*" ExcludeAssets="runtime" />
   </ItemGroup>
 
 </Project>

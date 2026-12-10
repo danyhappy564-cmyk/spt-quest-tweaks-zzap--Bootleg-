@@ -2,12 +2,14 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using BepInEx;
 using BepInEx.Configuration;
+using BepInEx.Unity.IL2CPP;
 using EFT;
 using HarmonyLib;
-using Newtonsoft.Json.Linq;
 
 namespace QuestTweaksLive
 {
@@ -16,8 +18,8 @@ namespace QuestTweaksLive
     /// The server's config.json is the source of truth: on start the plugin pulls it, and every
     /// change made in F12 is pushed back, saved to config.json and re-applied without a restart.
     /// </summary>
-    [BepInPlugin(Guid, "Quest Tweaks Live (F12)", "1.6.1")]
-    public class Plugin : BaseUnityPlugin
+    [BepInPlugin(Guid, "Quest Tweaks Live (F12)", "5.0.0")]
+    public class Plugin : BasePlugin
     {
         public const string Guid = "com.zzap.questtweaks.live";
         private const string TagLocale = "kr";
@@ -35,6 +37,8 @@ namespace QuestTweaksLive
         private ConfigEntry<TagAlign> _tagAlign;
         private DateTime _nextTagRefresh;
 
+        internal static Plugin Instance;
+
         private bool _synced;
         private bool _dirty;
         private bool _busy;
@@ -42,20 +46,15 @@ namespace QuestTweaksLive
         private DateTime _lastChange;
         private DateTime _nextSyncAttempt;
 
-        private void Awake()
+        public override void Load()
         {
+            Instance = this;
             BindAll();
             Config.SettingChanged += OnSettingChanged;
 
-            try
-            {
-                RelaxedTagPatch.Apply(new Harmony(Guid));
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError($"relaxed-tag patch failed, tags only come from the server locale: {ex}");
-            }
+            RelaxedTagPatch.Apply(new Harmony(Guid), Log);
             SetStatus("서버 연결 대기 중");
+            PluginRunner.Start(this, update: Update);
         }
 
         private void Update()
@@ -68,7 +67,7 @@ namespace QuestTweaksLive
                 }
                 catch (Exception ex)
                 {
-                    Logger.LogError(ex);
+                    Log.LogError(ex);
                 }
             }
 
@@ -122,7 +121,7 @@ namespace QuestTweaksLive
                     _mainThread.Enqueue(() =>
                     {
                         ApplyServerSettings(response["settings"]);
-                        ApplyTags(response["tags"] as JObject);
+                        ApplyTags(response["tags"] as JsonObject);
                         _synced = true;
                         _dirty = false;
                         _nextTagRefresh = DateTime.UtcNow.AddSeconds(TagRefreshSeconds);
@@ -140,7 +139,7 @@ namespace QuestTweaksLive
                         _busy = false;
                         _nextSyncAttempt = DateTime.UtcNow.AddSeconds(RetrySeconds);
                         SetStatus($"서버 연결 실패, {RetrySeconds}초 후 재시도 ({ex.Message})");
-                        Logger.LogWarning($"settings fetch failed: {ex.Message}");
+                        Log.LogWarning($"settings fetch failed: {ex.Message}");
                     });
                 }
             });
@@ -159,7 +158,7 @@ namespace QuestTweaksLive
                     _mainThread.Enqueue(() =>
                     {
                         _busy = false;
-                        ApplyTags(response["tags"] as JObject, false);
+                        ApplyTags(response["tags"] as JsonObject, false);
                         ReportProfileFixes(response);
                     });
                 }
@@ -168,7 +167,7 @@ namespace QuestTweaksLive
                     _mainThread.Enqueue(() =>
                     {
                         _busy = false;
-                        Logger.LogDebug($"tag refresh failed: {ex.Message}");
+                        Log.LogDebug($"tag refresh failed: {ex.Message}");
                     });
                 }
             });
@@ -178,7 +177,7 @@ namespace QuestTweaksLive
         {
             _busy = true;
             _dirty = false;
-            var body = BuildSettingsJson().ToString(Newtonsoft.Json.Formatting.None);
+            var body = BuildSettingsJson().ToJsonString();
             SetStatus("서버에 적용 중...");
 
             ThreadPool.QueueUserWorkItem(_ =>
@@ -194,12 +193,12 @@ namespace QuestTweaksLive
                             ApplyServerSettings(response["settings"]);
                         }
 
-                        ApplyTags(response["tags"] as JObject);
-                        var updated = MergeLocaleChangesSafe(response["localeChanges"] as JObject);
+                        ApplyTags(response["tags"] as JsonObject);
+                        var updated = MergeLocaleChangesSafe(response["localeChanges"] as JsonObject);
                         var message = (string)response["message"] ?? "적용 완료";
                         SetStatus($"{message} ({DateTime.Now:HH:mm:ss}, 문구 {updated}개 갱신)");
                         ReportProfileFixes(response);
-                        Logger.LogInfo($"settings applied: {message}, {updated} locale entries merged");
+                        Log.LogInfo($"settings applied: {message}, {updated} locale entries merged");
                     });
                 }
                 catch (Exception ex)
@@ -210,15 +209,15 @@ namespace QuestTweaksLive
                         _dirty = true;
                         _lastChange = DateTime.UtcNow.AddSeconds(RetrySeconds);
                         SetStatus($"적용 실패, {RetrySeconds}초 후 재시도 ({ex.Message})");
-                        Logger.LogWarning($"settings push failed: {ex.Message}");
+                        Log.LogWarning($"settings push failed: {ex.Message}");
                     });
                 }
             });
         }
 
-        private JObject BuildSettingsJson()
+        private JsonObject BuildSettingsJson()
         {
-            var root = new JObject();
+            var root = new JsonObject();
             foreach (var setting in _bools)
             {
                 Group(root, setting.Group)[setting.Key] = setting.Entry.Value;
@@ -230,19 +229,19 @@ namespace QuestTweaksLive
             return root;
         }
 
-        private static JObject Group(JObject root, string name)
+        private static JsonObject Group(JsonObject root, string name)
         {
-            if (!(root[name] is JObject group))
+            if (!(root[name] is JsonObject group))
             {
-                group = new JObject();
+                group = new JsonObject();
                 root[name] = group;
             }
             return group;
         }
 
-        private void ApplyServerSettings(JToken settings)
+        private void ApplyServerSettings(JsonNode settings)
         {
-            if (settings == null || settings.Type != JTokenType.Object)
+            if (settings is not JsonObject)
             {
                 return;
             }
@@ -253,17 +252,17 @@ namespace QuestTweaksLive
                 foreach (var setting in _bools)
                 {
                     var value = settings[setting.Group]?[setting.Key];
-                    if (value != null && value.Type == JTokenType.Boolean)
+                    if (value != null && value.GetValueKind() is JsonValueKind.True or JsonValueKind.False)
                     {
-                        setting.Entry.Value = value.Value<bool>();
+                        setting.Entry.Value = value.GetValue<bool>();
                     }
                 }
                 foreach (var setting in _ints)
                 {
                     var value = settings[setting.Group]?[setting.Key];
-                    if (value != null && (value.Type == JTokenType.Integer || value.Type == JTokenType.Float))
+                    if (value != null && value.GetValueKind() == JsonValueKind.Number)
                     {
-                        setting.Entry.Value = value.Value<int>();
+                        setting.Entry.Value = (int)value.GetValue<double>();
                     }
                 }
             }
@@ -274,15 +273,15 @@ namespace QuestTweaksLive
         }
 
         // returns true when the server changed already received quests (status updated)
-        private bool ReportProfileFixes(JObject response)
+        private bool ReportProfileFixes(JsonObject response)
         {
-            var fixes = response["profileFixes"]?.Value<int>() ?? 0;
+            var fixes = response["profileFixes"]?.GetValue<int>() ?? 0;
             if (fixes <= 0)
             {
                 return false;
             }
             SetStatus($"이미 받은 퀘스트 {fixes}건 수정됨 — 게임 재시작 후 반영 ({DateTime.Now:HH:mm:ss})");
-            Logger.LogInfo($"server updated {fixes} entries of already received quests; restart the game to see them");
+            Log.LogInfo($"server updated {fixes} entries of already received quests; restart the game to see them");
             return true;
         }
 
@@ -300,20 +299,20 @@ namespace QuestTweaksLive
             var value = (_tagColor.Value ?? "").Trim();
             if (value.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(value, "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"))
             {
-                Logger.LogWarning($"invalid tag color '{value}', using no color");
+                Log.LogWarning($"invalid tag color '{value}', using no color");
                 value = "";
             }
             RelaxedTagPatch.ColorHex = value;
         }
 
-        private void ApplyTags(JObject tags, bool log = true)
+        private void ApplyTags(JsonObject tags, bool log = true)
         {
             var map = new Dictionary<string, string>();
             if (tags != null)
             {
-                foreach (var property in tags.Properties())
+                foreach (var property in tags)
                 {
-                    map[property.Name] = (string)property.Value;
+                    map[property.Key] = (string)property.Value;
                 }
             }
 
@@ -321,11 +320,11 @@ namespace QuestTweaksLive
             RelaxedTagPatch.Tags = map;
             if (log || changed)
             {
-                Logger.LogInfo($"relaxed-quest tags received: {map.Count}");
+                Log.LogInfo($"relaxed-quest tags received: {map.Count}");
             }
         }
 
-        private int MergeLocaleChangesSafe(JObject changes)
+        private int MergeLocaleChangesSafe(JsonObject changes)
         {
             if (changes == null || changes.Count == 0)
             {
@@ -333,9 +332,9 @@ namespace QuestTweaksLive
             }
 
             var entries = new Dictionary<string, string>();
-            foreach (var property in changes.Properties())
+            foreach (var property in changes)
             {
-                entries[property.Name] = (string)property.Value;
+                entries[property.Key] = (string)property.Value;
             }
 
             try
@@ -344,7 +343,7 @@ namespace QuestTweaksLive
             }
             catch (Exception ex)
             {
-                Logger.LogWarning($"could not update the loaded locale, restart the game to see new text: {ex.Message}");
+                Log.LogWarning($"could not update the loaded locale, restart the game to see new text: {ex.Message}");
                 return 0;
             }
         }
@@ -359,7 +358,12 @@ namespace QuestTweaksLive
                 return 0;
             }
 
-            manager.UpdateLocales(TagLocale, entries);
+            var merged = new Il2CppSystem.Collections.Generic.Dictionary<string, string>();
+            foreach (var entry in entries)
+            {
+                merged[entry.Key] = entry.Value;
+            }
+            manager.UpdateLocales(TagLocale, merged);
             return entries.Count;
         }
 
@@ -470,7 +474,6 @@ namespace QuestTweaksLive
             Int(special, "등대지기 레벨 조건", "SpecialCases", "lightkeeperOnlyRequireLevel", 0, 0, 79,
                 "0 = 끔. 0보다 크면 Network Provider - Part 1 시작 조건을 이 레벨 하나로 바꾼다.", order--);
             Bool(special, "타르코프 슈터에 TRG M10 허용", "SpecialCases", "tarkovShooterM10", false, "The Tarkov Shooter 시리즈에서 SAKO TRG M10 사용을 허용한다.", order--);
-            Bool(special, "컬렉터 선행 조건 백포트", "SpecialCases", "collectorPrerequisiteBackport", false, "EFT 1.1.0.0의 완화된 컬렉터 선행 조건을 적용한다.", order--);
         }
 
         private void Bool(string section, string name, string group, string key, bool defaultValue, string description, int order)

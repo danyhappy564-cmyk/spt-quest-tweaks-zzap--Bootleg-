@@ -22,15 +22,16 @@ namespace sgtlaggyQuestTweaks;
 
 public static class Constants
 {
+    // plain ids: the part numbers in QuestTpl moved between game versions (two quests are now called "Part 5")
     public static readonly string[] TarkovShooter = [
-        QuestTpl.THE_TARKOV_SHOOTER_PART_1,
-        QuestTpl.THE_TARKOV_SHOOTER_PART_2,
-        QuestTpl.THE_TARKOV_SHOOTER_PART_3,
-        QuestTpl.THE_TARKOV_SHOOTER_PART_4,
-        QuestTpl.THE_TARKOV_SHOOTER_PART_5,
-        QuestTpl.THE_TARKOV_SHOOTER_PART_6,
-        QuestTpl.THE_TARKOV_SHOOTER_PART_7,
-        QuestTpl.THE_TARKOV_SHOOTER_PART_8,
+        "5bc4776586f774512d07cf05",
+        "5bc479e586f7747f376c7da3",
+        "5bc47dbf86f7741ee74e93b9",
+        "5bc480a686f7741af0342e29",
+        "5bc4826c86f774106d22d88b",
+        "5bc4836986f7740c0152911c",
+        "5bc4856986f77454c317bea7",
+        "5bc4893c86f774626f5ebf3e",
     ];
     public static readonly HashSet<string> KeyClasses = [
         BaseClasses.KEY,
@@ -40,7 +41,7 @@ public static class Constants
     public static readonly HashSet<string> HandoverCountItemBlacklist = [
         ItemTpl.RADIOTRANSMITTER_DIGITAL_SECURE_DSP_RADIO_TRANSMITTER,
         ItemTpl.BARTER_KOSA_UAV_ELECTRONIC_JAMMING_DEVICE,
-        ItemTpl.INFO_NOTE_WITH_CODE_WORD_VORON,
+        ItemTpl.SECRETEXIT_NOTE_WITH_CODE_WORD_VORON,
     ];
 }
 
@@ -86,8 +87,8 @@ public class QuestTweaksService(
 
     // objective id -> labels describing what was actually relaxed on it
     private readonly Dictionary<string, List<string>> _relaxTags = [];
-    // locale key -> untouched text, for every key we ever tagged
-    private readonly Dictionary<string, string> _originalLocaleTexts = [];
+    // objective id -> untouched text of every objective tagged by the last apply
+    private Dictionary<string, string> _taggedTexts = [];
 
     /// <summary>
     /// Restore the original quests and (re-)apply every tweak from the current config.
@@ -277,7 +278,7 @@ public class QuestTweaksService(
     /// Opt-in (QualityOfLife.applyToExistingProgress): some relaxations only reach data created after
     /// they were turned on, because the value was copied into the profile. Fix those copies in the
     /// player's profile: running quest wait timers, already generated repeatables, and a stored
-    /// "Locked" status on Lightkeeper/Collector. Backs the profile up first. Not reversible.
+    /// "Locked" status on Lightkeeper. Backs the profile up first. Not reversible.
     /// Returns the number of changes made.
     /// </summary>
     public int FixProfile(MongoId sessionId)
@@ -369,7 +370,6 @@ public class QuestTweaksService(
             }
         }
         Unlock(QuestTpl.NETWORK_PROVIDER_PART_1, config.SpecialCases.LightkeeperOnlyRequireLevel > 0);
-        Unlock(QuestTpl.COLLECTOR, config.SpecialCases.CollectorPrerequisiteBackport);
 
         if (!config.GlobalConditions.AffectRepeatables)
         {
@@ -450,53 +450,45 @@ public class QuestTweaksService(
         }
     }
 
+    /// <summary>
+    /// Objective texts live inside each quest (quest.Localization), not in the global locale files.
+    /// The quests were just restored from the untouched copies, so only this round's tags are added here.
+    /// </summary>
     private Dictionary<string, string> ApplyLocaleTags()
     {
-        Dictionary<string, string> changes = [];
-        if (!locales.Global.TryGetValue(TagLocale, out var lazyLocale))
-        {
-            logger.Warning($"[QuestTweaks] locale '{TagLocale}' not found, relaxed-quest tags skipped");
-            return changes;
-        }
-
-        var locale = lazyLocale.Value!;
-
-        // put back every text we tagged before, then tag again from scratch
-        foreach (var (key, text) in _originalLocaleTexts)
-        {
-            locale[key] = text;
-            changes[key] = text;
-        }
+        // put back (on the client) every text the previous round tagged
+        var changes = new Dictionary<string, string>(_taggedTexts);
+        _taggedTexts = [];
 
         if (!config.QualityOfLife.ShowRelaxedTag)
         {
             return changes;
         }
 
-        var tagged = 0;
-        foreach (var (objectiveId, labels) in _relaxTags)
+        foreach (var quest in templates.Quests.Values)
         {
-            if (labels.Count == 0)
+            if (quest.Localization is null || !quest.Localization.TryGetValue(TagLocale, out var texts) || texts is null)
             {
                 continue;
             }
 
-            if (!_originalLocaleTexts.TryGetValue(objectiveId, out var original))
+            foreach (var objective in quest.Conditions.AvailableForFinish ?? [])
             {
-                if (!locale.TryGetValue(objectiveId, out original))
+                string id = objective.Id;
+                if (!_relaxTags.TryGetValue(id, out var labels) || labels.Count == 0
+                    || !texts.TryGetValue(id, out var original) || string.IsNullOrEmpty(original))
                 {
                     continue;
                 }
-                _originalLocaleTexts[objectiveId] = original;
-            }
 
-            var text = $"{original} [퀘스트 완화됨: {string.Join(" · ", labels)}]";
-            locale[objectiveId] = text;
-            changes[objectiveId] = text;
-            tagged++;
+                var text = $"{original} [퀘스트 완화됨: {string.Join(" · ", labels)}]";
+                texts[id] = text;
+                _taggedTexts[id] = original;
+                changes[id] = text;
+            }
         }
 
-        logger.Info($"[QuestTweaks] tagged {tagged} relaxed quest objectives ({TagLocale})");
+        logger.Info($"[QuestTweaks] tagged {_taggedTexts.Count} relaxed quest objectives ({TagLocale})");
         return changes;
     }
 
@@ -525,7 +517,12 @@ public class QuestTweaksService(
         {
             foreach (var questId in Constants.TarkovShooter)
             {
-                var conditions = quests[questId].Conditions.AvailableForFinish!;
+                if (!quests.TryGetValue(questId, out var shooterQuest))
+                {
+                    continue;
+                }
+
+                var conditions = shooterQuest.Conditions.AvailableForFinish!;
                 foreach (var objective in conditions)
                 {
                     if (objective.ConditionType != "CounterCreator")
@@ -540,102 +537,16 @@ public class QuestTweaksService(
                             continue;
                         }
 
-                        condition.Weapon!.Add(ItemTpl.SNIPERRIFLE_SAKO_TRG_M10_338_LM_BOLTACTION_SNIPER_RIFLE);
+                        condition.Weapon ??= [];
+                        if (condition.Weapon.Count == 0)
+                        {
+                            continue; // no weapon restriction, nothing to extend
+                        }
+                        condition.Weapon.Add(ItemTpl.SNIPERRIFLE_SAKO_TRG_M10_338_LM_BOLTACTION_SNIPER_RIFLE);
                         AddTag(objective.Id, "TRG M10 허용");
                     }
                 }
             }
-        }
-
-        if (config.SpecialCases.CollectorPrerequisiteBackport)
-        {
-            List<QuestCondition> prerequisites = [];
-            var index = 0;
-
-            // Require max-level base-game traders
-            var maxTraders = new[] { Traders.PRAPOR, Traders.THERAPIST, Traders.SKIER, Traders.PEACEKEEPER, Traders.MECHANIC, Traders.RAGMAN, Traders.JAEGER };
-            foreach (var trader in maxTraders)
-            {
-                prerequisites.Add(new()
-                {
-                    Id = new MongoId(),
-                    Index = index++,
-                    ParentId = "",
-                    DynamicLocale = false,
-                    VisibilityConditions = [],
-                    GlobalQuestCounterId = "",
-                    ConditionType = "TraderLoyalty",
-                    Target = new(null, trader),
-                    CompareMethod = ">=",
-                    Value = 4,
-                });
-            }
-
-            // Require 3+ Fence rep
-            prerequisites.Add(new()
-            {
-                Id = new MongoId(),
-                Index = index++,
-                ParentId = "",
-                DynamicLocale = false,
-                VisibilityConditions = [],
-                GlobalQuestCounterId = "",
-                ConditionType = "TraderStanding",
-                Target = new(null, Traders.FENCE),
-                CompareMethod = ">=",
-                Value = 3
-            });
-
-            // Require player level 40
-            prerequisites.Add(new()
-            {
-                Id = new MongoId(),
-                Index = index++,
-                ParentId = "",
-                DynamicLocale = false,
-                VisibilityConditions = [],
-                GlobalQuestCounterId = "",
-                ConditionType = "Level",
-                CompareMethod = ">=",
-                Value = 40
-            });
-
-            // Require only a few quests
-            var requiredQuests = new[] { QuestTpl.A_SHOOTER_BORN_IN_HEAVEN, QuestTpl.THE_TARKOV_SHOOTER_PART_4, QuestTpl.SEW_IT_GOOD_PART_4 };
-            foreach (var quest in requiredQuests)
-            {
-                prerequisites.Add(new()
-                {
-                    Id = new MongoId(),
-                    Index = index++,
-                    ParentId = "",
-                    DynamicLocale = false,
-                    VisibilityConditions = [],
-                    GlobalQuestCounterId = "",
-                    ConditionType = "Quest",
-                    Target = new(null, quest),
-                    Status = [QuestStatusEnum.Success]
-                });
-            }
-            // Special-case Chemical Part 4 and alternate choices
-            var chemicalPart4Options = new[] { QuestTpl.CHEMICAL_PART_4, QuestTpl.OUT_OF_CURIOSITY, QuestTpl.BIG_CUSTOMER };
-            foreach (var quest in chemicalPart4Options)
-            {
-                prerequisites.Add(new()
-                {
-                    Id = new MongoId(),
-                    Index = index++,
-                    ParentId = "",
-                    DynamicLocale = false,
-                    VisibilityConditions = [],
-                    GlobalQuestCounterId = "",
-                    ConditionType = "Quest",
-                    Target = new(null, quest),
-                    Status = [QuestStatusEnum.Success, QuestStatusEnum.Fail]
-                });
-            }
-
-            quests[QuestTpl.COLLECTOR].Conditions.AvailableForStart = prerequisites;
         }
     }
 
@@ -652,7 +563,8 @@ public class QuestTweaksService(
         {
             var objectives = quest.Conditions.AvailableForFinish!;
 
-            if (config.QualityOfLife.RevealAllQuestObjectives)
+            // story quests reveal their steps one by one; finishing them out of order would break the chapter
+            if (config.QualityOfLife.RevealAllQuestObjectives && (quest.IsStoryQuest != true))
             {
                 foreach (var objective in objectives)
                 {
@@ -662,9 +574,9 @@ public class QuestTweaksService(
 
             if (config.QualityOfLife.RevealUnknownRewards)
             {
-                if (quest.Rewards is not null)
+                if (quest.Rewards is not null && quest.Rewards.TryGetValue("Success", out var successRewards))
                 {
-                    foreach (var reward in quest.Rewards["Success"])
+                    foreach (var reward in successRewards)
                     {
                         reward.Unknown = false;
                     }
@@ -747,6 +659,9 @@ public class QuestTweaksService(
         {
             var objectives = quest.Conditions.AvailableForFinish!;
             var conditions = config.GetConditionsWithOverrides(questId);
+            var isStory = quest.IsStoryQuest == true;
+            Dictionary<string, string>? enTexts = null;
+            quest.Localization?.TryGetValue("en", out enTexts);
 
             if (conditions.RemoveTransit!.Value && !conditions.RemoveInOneRaid!.Value)
             {
@@ -832,7 +747,9 @@ public class QuestTweaksService(
                         foreach (var loc in locations)
                         {
                             if (quest.Location == loc!.MongoId
-                                || enLocale[objective.Id].Contains(loc.Name))
+                                || ((enTexts is not null)
+                                    && enTexts.TryGetValue(objective.Id, out var objectiveText)
+                                    && (objectiveText?.Contains(loc.Name) ?? false)))
                             {
                                 if (zoneCond.ConditionType == "InZone")
                                 {
@@ -941,11 +858,12 @@ public class QuestTweaksService(
 
                     if (conditions.RemoveEnemyHealthEffect!.Value)
                     {
-                        if (condition.EnemyHealthEffects?.Count > 0)
+                        if ((condition.EnemyHealthEffects?.Count > 0) || (condition.EnemyHealthBuffs?.Count > 0))
                         {
                             AddTag(objective.Id, "적 상태 무관");
                         }
                         condition.EnemyHealthEffects?.Clear();
+                        condition.EnemyHealthBuffs?.Clear();
                     }
 
                     if (conditions.RemoveEnemyGear!.Value)
@@ -1000,6 +918,16 @@ public class QuestTweaksService(
                 }
             }
 
+            if (isStory)
+            {
+                // other chapters, notes and story variables follow these objectives: relax them, never drop them
+                foreach (var objective in objectives.Where(o => objectivesToRemove.Contains(o.Id) && (o.Value == 0)))
+                {
+                    objective.Value = 1;
+                }
+                objectivesToRemove.Clear();
+            }
+
             if (objectivesToRemove.Count > 0)
             {
                 objectives.RemoveAll((objective) => objectivesToRemove.Contains(objective.Id));
@@ -1015,7 +943,7 @@ public class QuestTweaksService(
                 }
             }
 
-            if (conditions.RemoveSurviveAfter!.Value
+            if (conditions.RemoveSurviveAfter!.Value && !isStory
                 && objectives.Any((obj) => (!ObjectiveIsSingleSurvive(obj)))
             )
             {

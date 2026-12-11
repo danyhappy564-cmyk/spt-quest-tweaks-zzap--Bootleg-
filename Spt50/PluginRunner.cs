@@ -1,3 +1,4 @@
+#nullable disable
 using System;
 using BepInEx.Unity.IL2CPP;
 using UnityEngine;

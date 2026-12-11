@@ -1,3 +1,4 @@
+#nullable disable
 using System;
 using System.Collections.Generic;
 using Il2CppInterop.Runtime.InteropTypes;
@@ -39,6 +40,30 @@ namespace Spt50
         }
 
         internal void Set(TKey key, TValue value) { lock (_gate) _map[key.Pointer] = (key, value); }
+
+        internal bool ContainsKey(TKey key) { lock (_gate) return key != null && _map.ContainsKey(key.Pointer); }
+
+        internal TValue this[TKey key]
+        {
+            get => TryGetValue(key, out var value) ? value : throw new KeyNotFoundException();
+            set => Set(key, value);
+        }
+
+        internal int Count { get { lock (_gate) return _map.Count; } }
+
+        /// <summary>지금 들어 있는 열쇠의 사본. 도는 동안 표에 넣고 빼도 된다.</summary>
+        internal List<TKey> Keys
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    var keys = new List<TKey>(_map.Count);
+                    foreach (var e in _map.Values) keys.Add(e.Key);
+                    return keys;
+                }
+            }
+        }
 
         internal bool Remove(TKey key) { lock (_gate) return key != null && _map.Remove(key.Pointer); }
 

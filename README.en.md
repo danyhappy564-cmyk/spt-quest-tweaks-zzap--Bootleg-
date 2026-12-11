@@ -30,7 +30,7 @@ The full changelog (12 entries) is in the [`changelog/`](changelog/) folder, 10 
 
 ## Installation
 
-Extract the zip directly into the SPT folder (`E:\SPT 5.0`).
+Extract the zip directly into the SPT folder.
 
 | File | Location | Purpose |
 |---|---|---|
@@ -160,6 +160,4 @@ In-game, press **F12** (BepInEx Configuration Manager) → `Quest Tweaks Live (F
 dotnet build -c Release
 ```
 
-If game files are found in `E:\SPT 5.0` (use `-p:SptRoot="게임 폴더"` for another location), the F12 plugin is also built
-and included as `BepInEx\plugins\QuestTweaksLive.dll` in `dist\sgtlaggyQuestTweaks-<버전>.zip`.
-If they are not found, only the server mod is built, with a `F12 plugin (QuestTweaksLive.dll) not built` warning.
+The F12 plugin is built along and `dist/sgtlaggyQuestTweaks-<version>.zip` is written. No game install is needed.

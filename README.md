@@ -30,7 +30,7 @@
 
 ## 설치
 
-zip을 SPT 폴더(`E:\SPT 5.0`)에 그대로 풀면 된다.
+zip을 SPT 폴더에 그대로 풀면 된다.
 
 | 파일 | 위치 | 역할 |
 |---|---|---|
@@ -160,6 +160,4 @@ zip을 SPT 폴더(`E:\SPT 5.0`)에 그대로 풀면 된다.
 dotnet build -c Release
 ```
 
-`E:\SPT 5.0`(다른 위치면 `-p:SptRoot="게임 폴더"`)에서 게임 파일을 찾으면 F12 플러그인도 같이 빌드돼
-`dist\sgtlaggyQuestTweaks-<버전>.zip`의 `BepInEx\plugins\QuestTweaksLive.dll`로 들어간다.
-못 찾으면 서버 모드만 빌드되고 `F12 plugin (QuestTweaksLive.dll) not built` 경고가 뜬다.
+F12 플러그인까지 함께 빌드되고 `dist/sgtlaggyQuestTweaks-<버전>.zip`이 만들어진다. 게임 설치 없이 빌드된다.

@@ -52,7 +52,7 @@ namespace QuestTweaksLive
             BindAll();
             Config.SettingChanged += OnSettingChanged;
 
-            RelaxedTagPatch.Apply(new Harmony(Guid), Log);
+            RelaxedTagPatch.Apply(Log);
             SetStatus("서버 연결 대기 중");
             PluginRunner.Start(this, update: Update);
         }

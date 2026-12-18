@@ -38,36 +38,59 @@ namespace QuestTweaksLive
         // horizontal position of the tag line (only when NewLine is on); null = left, the default
         public static volatile string Align;
 
-        public static void Apply(Harmony harmony, ManualLogSource log)
+        // SPT 5.0: patches go through ModulePatch (mods that call Harmony directly get disabled, SPT0014)
+        public static void Apply(ManualLogSource log)
         {
-            var self = typeof(RelaxedTagPatch);
-            Patch(harmony, log, "quest texts", AccessTools.Method(typeof(LocalizationManager), nameof(LocalizationManager.TryGetLocalization)),
-                postfix: new HarmonyMethod(self, nameof(LocalizationPostfix)));
+            Patch(log, "quest texts", new LocalizationPatch());
 
             // the objective types daily/weekly quests are made of; each builds its own text
             foreach (var type in new[] { typeof(ConditionCounterCreator), typeof(ConditionHandoverItem), typeof(ConditionFindItem) })
             {
-                Patch(harmony, log, type.Name, AccessTools.DeclaredPropertyGetter(type, nameof(Condition.FormattedDescription)),
-                    postfix: new HarmonyMethod(self, nameof(DescriptionPostfix)));
+                Patch(log, type.Name, new DescriptionPatch(type));
             }
 
-            Patch(harmony, log, "legacy text", AccessTools.PropertySetter(typeof(UnityEngine.UI.Text), nameof(UnityEngine.UI.Text.text)),
-                prefix: new HarmonyMethod(self, nameof(LegacyTextPrefix)));
+            Patch(log, "legacy text", new LegacyTextPatch());
         }
 
         // one missing target must not take the other tags down
-        private static void Patch(Harmony harmony, ManualLogSource log, string what, System.Reflection.MethodBase target,
-            HarmonyMethod prefix = null, HarmonyMethod postfix = null)
+        private static void Patch(ManualLogSource log, string what, ModulePatch patch)
         {
             try
             {
-                if (target == null) throw new MissingMethodException(what);
-                harmony.Patch(target, prefix, postfix);
+                patch.Enable();
             }
             catch (Exception ex)
             {
                 log.LogError($"relaxed-tag patch failed ({what}): {ex.Message}");
             }
+        }
+
+        private sealed class LocalizationPatch : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() =>
+                AccessTools.Method(typeof(LocalizationManager), nameof(LocalizationManager.TryGetLocalization));
+
+            [PatchPostfix]
+            private static void Postfix(string id, string locale, ref string localizedValue, bool __result) =>
+                LocalizationPostfix(id, locale, ref localizedValue, __result);
+        }
+
+        private sealed class DescriptionPatch(Type type) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() =>
+                AccessTools.DeclaredPropertyGetter(type, nameof(Condition.FormattedDescription));
+
+            [PatchPostfix]
+            private static void Postfix(Condition __instance, ref string __result) => DescriptionPostfix(__instance, ref __result);
+        }
+
+        private sealed class LegacyTextPatch : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() =>
+                AccessTools.PropertySetter(typeof(UnityEngine.UI.Text), nameof(UnityEngine.UI.Text.text));
+
+            [PatchPrefix]
+            private static void Prefix(UnityEngine.UI.Text __instance, ref string value) => LegacyTextPrefix(__instance, ref value);
         }
 
         private static void LocalizationPostfix(string id, string locale, ref string localizedValue, bool __result)

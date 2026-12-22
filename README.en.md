@@ -26,6 +26,8 @@ The full changelog (12 entries) is in the [`changelog/`](changelog/) folder, 10 
 
 # sgtlaggy's Quest Tweaks (zzap fork)
 
+**Built for SPT 5.0**
+
 ⚠️ Removing the mod is generally safe, but its effects may remain on quests already in progress.
 
 ## Installation

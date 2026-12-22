@@ -28,6 +28,8 @@ The full changelog (12 entries) is in the [`changelog/`](changelog/) folder, 10 
 
 **Built for SPT 5.0**
 
+On SPT 4.1, use the [previous release (v4)](https://github.com/danyhappy564-cmyk/spt-quest-tweaks-zzap--Bootleg-/releases/tag/v4). Its source is on the [`4.1` branch](https://github.com/danyhappy564-cmyk/spt-quest-tweaks-zzap--Bootleg-/tree/refs/heads/4.1).
+
 ⚠️ Removing the mod is generally safe, but its effects may remain on quests already in progress.
 
 ## Installation

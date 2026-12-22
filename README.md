@@ -28,6 +28,8 @@
 
 **현재 기준 SPT 5.0**
 
+SPT 4.1을 쓰시면 [이전 판(v4)](https://github.com/danyhappy564-cmyk/spt-quest-tweaks-zzap--Bootleg-/releases/tag/v4)을 받으십시오. 소스는 [`4.1` 브랜치](https://github.com/danyhappy564-cmyk/spt-quest-tweaks-zzap--Bootleg-/tree/refs/heads/4.1)에 있습니다.
+
 ⚠️ 모드를 빼도 대체로 안전하지만, 진행 중인 퀘스트에는 적용됐던 효과가 남아 있을 수 있다.
 
 ## 설치
